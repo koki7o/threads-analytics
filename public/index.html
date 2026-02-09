@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads Dashboard</title>
+<style>
+  :root {
+    --bg: #0a0a0a; --surface: #141414; --surface2: #1e1e1e; --border: #2a2a2a;
+    --text: #e8e8e8; --text2: #888; --accent: #fff;
+    --green: #34d399; --blue: #4a9eff; --purple: #a78bfa; --red: #f87171;
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  .login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 24px; }
+  .login-screen h1 { font-size: 32px; font-weight: 700; }
+  .login-screen p { color: var(--text2); font-size: 15px; }
+  .connect-btn { display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: #000; padding: 14px 32px; border-radius: 50px; font-size: 16px; font-weight: 600; text-decoration: none; transition: opacity .15s; }
+  .connect-btn:hover { opacity: .85; }
+
+  .dashboard { display: none; max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+  .dashboard.active { display: block; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+  .profile { display: flex; align-items: center; gap: 14px; }
+  .profile img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border); }
+  .profile-info h2 { font-size: 20px; font-weight: 700; }
+  .profile-info span { color: var(--text2); font-size: 13px; }
+  .logout-btn { background: transparent; color: var(--text2); border: 1px solid var(--border); padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .logout-btn:hover { color: var(--text); }
+
+  .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; text-align: center; }
+  .stat-card .value { font-size: 26px; font-weight: 700; margin-bottom: 4px; }
+  .stat-card .label { color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+
+  .controls { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .controls label { color: var(--text2); font-size: 13px; }
+  .sort-btn { background: var(--surface); color: var(--text2); border: 1px solid var(--border); padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; transition: all .15s; }
+  .sort-btn:hover { color: var(--text); border-color: #444; }
+  .sort-btn.active { color: var(--accent); border-color: var(--accent); background: var(--surface2); }
+
+  .progress { margin-bottom: 16px; }
+  .progress .track { height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .progress .fill { height: 100%; background: var(--accent); transition: width .3s; border-radius: 2px; }
+  .progress .lbl { color: var(--text2); font-size: 12px; margin-top: 6px; }
+
+  .posts-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .posts-table th { text-align: left; padding: 14px 16px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--text2); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; white-space: nowrap; }
+  .posts-table th:hover { color: var(--text); }
+  .posts-table th.sorted { color: var(--accent); }
+  .posts-table td { padding: 14px 16px; font-size: 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .posts-table tr:last-child td { border-bottom: none; }
+  .posts-table tr:hover td { background: var(--surface2); }
+  .post-text { max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .post-text a { color: inherit; text-decoration: none; }
+  .post-text a:hover { text-decoration: underline; }
+  .post-date { color: var(--text2); white-space: nowrap; font-size: 13px; }
+  .metric { font-variant-numeric: tabular-nums; text-align: right; }
+  .metric.pending { color: var(--text2); opacity: .4; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; margin-left: 8px; vertical-align: middle; }
+  .badge.image { background: #1a2a1a; color: var(--green); }
+  .badge.video { background: #1a1a2a; color: var(--blue); }
+  .badge.carousel { background: #2a1a2a; color: var(--purple); }
+
+  .load-more-btn { display: block; margin: 16px auto; background: var(--surface); color: var(--text2); border: 1px solid var(--border); padding: 10px 28px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .load-more-btn:hover { color: var(--text); border-color: #444; }
+
+  .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 16px; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error-msg { background: #1a0505; border: 1px solid #3a1515; color: var(--red); padding: 16px 20px; border-radius: var(--radius); font-size: 14px; margin-bottom: 20px; }
+
+  @media (max-width: 768px) {
+    .stats-bar { grid-template-columns: repeat(3, 1fr); }
+    .posts-table { font-size: 13px; }
+    .posts-table th, .posts-table td { padding: 10px; }
+    .post-text { max-width: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="login-screen" id="loginScreen">
+  <h1>Threads Dashboard</h1>
+  <p>View and sort all your Threads posts with detailed analytics</p>
+  <a href="/auth" class="connect-btn">Connect your Threads account</a>
+</div>
+
+<div class="dashboard" id="dashboard">
+  <div class="header">
+    <div class="profile">
+      <img src="" alt="" id="profilePic">
+      <div class="profile-info">
+        <h2 id="username"></h2>
+        <span id="followers"></span>
+      </div>
+    </div>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+  </div>
+  <div class="stats-bar" id="statsBar"></div>
+  <div class="controls" id="controls"><label>Sort by:</label></div>
+  <div class="progress" id="progress" style="display:none">
+    <div class="track"><div class="fill" id="pFill" style="width:0%"></div></div>
+    <div class="lbl" id="pLabel"></div>
+  </div>
+  <div id="content"></div>
+</div>
+
+<script>
+const SORT_OPTIONS = [
+  { key: 'timestamp', label: 'Date' },
+  { key: 'views', label: 'Views' },
+  { key: 'likes', label: 'Likes' },
+  { key: 'replies', label: 'Replies' },
+  { key: 'reposts', label: 'Reposts' },
+  { key: 'quotes', label: 'Quotes' },
+];
+
+const PAGE_SIZE = 100;
+let posts = [];
+let sortKey = 'timestamp';
+let sortDir = 'desc';
+let visibleCount = PAGE_SIZE;
+let insightsDone = false;
+
+// ---- Init ----
+
+async function init() {
+  try {
+    const r = await fetch('/api/status');
+    const { authenticated } = await r.json();
+    if (authenticated) {
+      document.getElementById('loginScreen').style.display = 'none';
+      document.getElementById('dashboard').classList.add('active');
+      loadDashboard();
+    }
+  } catch (e) { console.error('Init:', e); }
+}
+
+async function loadDashboard() {
+  document.getElementById('content').innerHTML = '<div class="loading"><div class="spinner"></div><p style="color:var(--text2)">Loading posts...</p></div>';
+
+  try {
+    // Profile (fire and forget)
+    fetch('/api/profile').then(r => r.json()).then(renderProfile).catch(() => {});
+
+    // Fetch all posts page by page — render after first page
+    showProgress('Fetching posts...', -1);
+    let cursor = null, hasMore = true, pageNum = 0;
+
+    while (hasMore) {
+      const url = cursor ? `/api/posts?after=${cursor}` : '/api/posts';
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('Posts fetch failed: ' + r.status);
+      const data = await r.json();
+      if (data.error) throw new Error(data.error.message || 'API error');
+
+      for (const p of (data.posts || [])) {
+        posts.push({ ...p, metrics: { views: 0, likes: 0, replies: 0, reposts: 0, quotes: 0 }, _has: false });
+      }
+      cursor = data.nextCursor;
+      hasMore = data.hasMore;
+      pageNum++;
+      showProgress(`Fetching posts... ${posts.length} found${hasMore ? '' : ' (done)'}`, -1);
+
+      // Show table as soon as first page arrives
+      if (pageNum === 1) { renderSortButtons(); renderStats(); renderTable(); }
+    }
+
+    // Final render with all posts
+    renderStats();
+    renderTable();
+
+    // Now fetch insights in batches
+    const BATCH = 25;
+    let loaded = 0;
+    showProgress(`Loading insights... 0 / ${posts.length}`, 0);
+
+    for (let i = 0; i < posts.length; i += BATCH) {
+      const batch = posts.slice(i, i + BATCH);
+      const ids = batch.map(p => p.id).join(',');
+      try {
+        const r = await fetch(`/api/insights?ids=${ids}`);
+        const data = await r.json();
+        for (const item of data) {
+          const post = posts.find(p => p.id === item.id);
+          if (post) { post.metrics = item.metrics; post._has = true; }
+        }
+      } catch (e) { console.error('Insight error:', e); }
+
+      loaded = Math.min(i + BATCH, posts.length);
+      const pct = Math.round((loaded / posts.length) * 100);
+      showProgress(`Loading insights... ${loaded} / ${posts.length} (${pct}%)`, pct);
+      renderStats();
+    }
+
+    // All done
+    insightsDone = true;
+    hideProgress();
+    renderTable();
+
+  } catch (err) {
+    hideProgress();
+    document.getElementById('content').innerHTML = `<div class="error-msg">Error: ${err.message}</div>`;
+  }
+}
+
+// ---- Progress ----
+
+function showProgress(text, pct) {
+  document.getElementById('progress').style.display = 'block';
+  document.getElementById('pLabel').textContent = text;
+  document.getElementById('pFill').style.width = (pct < 0 ? 100 : pct) + '%';
+}
+function hideProgress() { document.getElementById('progress').style.display = 'none'; }
+
+// ---- Profile ----
+
+function renderProfile(p) {
+  if (p.threads_profile_picture_url) {
+    const img = document.getElementById('profilePic');
+    img.src = p.threads_profile_picture_url; img.alt = p.username;
+  } else document.getElementById('profilePic').style.display = 'none';
+  document.getElementById('username').textContent = `@${p.username || 'unknown'}`;
+  document.getElementById('followers').textContent = `${fmt(p.followers_count || 0)} followers`;
+}
+
+// ---- Stats ----
+
+function renderStats() {
+  document.getElementById('statsBar').innerHTML = [
+    ['Posts', posts.length],
+    ['Views', posts.reduce((s, p) => s + (p.metrics.views || 0), 0)],
+    ['Likes', posts.reduce((s, p) => s + (p.metrics.likes || 0), 0)],
+    ['Replies', posts.reduce((s, p) => s + (p.metrics.replies || 0), 0)],
+    ['Reposts', posts.reduce((s, p) => s + (p.metrics.reposts || 0), 0)],
+    ['Quotes', posts.reduce((s, p) => s + (p.metrics.quotes || 0), 0)],
+  ].map(([l, v]) => `<div class="stat-card"><div class="value">${fmt(v)}</div><div class="label">${l}</div></div>`).join('');
+}
+
+// ---- Sort ----
+
+function renderSortButtons() {
+  const c = document.getElementById('controls');
+  c.innerHTML = '<label>Sort by:</label>';
+  for (const o of SORT_OPTIONS) {
+    const b = document.createElement('button');
+    b.className = 'sort-btn' + (sortKey === o.key ? ' active' : '');
+    b.innerHTML = o.label + (sortKey === o.key ? ` <span>${sortDir === 'desc' ? '\u25BC' : '\u25B2'}</span>` : '');
+    b.onclick = () => {
+      if (sortKey === o.key) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+      else { sortKey = o.key; sortDir = 'desc'; }
+      visibleCount = PAGE_SIZE;
+      renderSortButtons();
+      renderTable();
+    };
+    c.appendChild(b);
+  }
+}
+
+// ---- Table (only called on sort change or when insights finish) ----
+
+function renderTable() {
+  const sorted = [...posts].sort((a, b) => {
+    let va, vb;
+    if (sortKey === 'timestamp') { va = new Date(a.timestamp).getTime(); vb = new Date(b.timestamp).getTime(); }
+    else { va = a.metrics[sortKey] || 0; vb = b.metrics[sortKey] || 0; }
+    return sortDir === 'desc' ? vb - va : va - vb;
+  });
+
+  if (!sorted.length) {
+    document.getElementById('content').innerHTML = '<p style="color:var(--text2);text-align:center;padding:40px">No posts found.</p>';
+    return;
+  }
+
+  const visible = sorted.slice(0, visibleCount);
+  const remaining = sorted.length - visibleCount;
+
+  let h = `<table class="posts-table"><thead><tr>
+    <th>Post</th><th>Date</th>
+    <th style="text-align:right">Views</th><th style="text-align:right">Likes</th>
+    <th style="text-align:right">Replies</th><th style="text-align:right">Reposts</th>
+    <th style="text-align:right">Quotes</th>
+  </tr></thead><tbody>`;
+
+  for (const p of visible) {
+    const txt = esc(trunc(p.text || '(no text)', 100));
+    const dt = new Date(p.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const m = p.metrics;
+    const has = p._has;
+    const mc = (v) => `<td class="metric${has ? '' : ' pending'}">${has ? fmt(v || 0) : '-'}</td>`;
+    h += `<tr>
+      <td class="post-text"><a href="${esc(p.permalink||'#')}" target="_blank" rel="noopener">${txt}</a>${badge(p.media_type)}</td>
+      <td class="post-date">${dt}</td>
+      ${mc(m.views)}${mc(m.likes)}${mc(m.replies)}${mc(m.reposts)}${mc(m.quotes)}
+    </tr>`;
+  }
+  h += '</tbody></table>';
+
+  if (remaining > 0) {
+    h += `<button class="load-more-btn" onclick="showMore()">Show more (${remaining} remaining)</button>`;
+  }
+
+  document.getElementById('content').innerHTML = h;
+}
+
+function showMore() {
+  visibleCount += PAGE_SIZE;
+  renderTable();
+}
+
+// ---- Helpers ----
+
+function badge(t) {
+  if (!t || t === 'TEXT_POST') return '';
+  const n = t.toLowerCase().replace('_post', '').replace('_album', '');
+  return `<span class="badge ${n === 'image' ? 'image' : n === 'video' ? 'video' : 'carousel'}">${n}</span>`;
+}
+function fmt(n) { if (n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M'; if (n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'')+'K'; return String(n); }
+function trunc(s, l) { return s.length > l ? s.slice(0, l) + '...' : s; }
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+async function logout() { await fetch('/api/logout'); location.reload(); }
+
+init();
+</script>
+</body>
+</html>
